@@ -4,39 +4,7 @@ Reference implementation demonstrating **feature and routing parity** for a sing
 
 ## Architecture
 
-```mermaid
-flowchart TB
-    Client[Client]
-    DNS["Authoritative DNS<br/>flex-function.example.com<br/>A &lt;CF_EDGE_IP&gt; / A &lt;ONPREM_IP&gt;"]
-
-    Client -- "DNS lookup" --> DNS
-    Client -- "&lt;CF_EDGE_IP&gt;:443" --> Edge
-    Client -- "&lt;ONPREM_IP&gt;:443" --> HAProxy
-
-    subgraph CF["Cloudflare Edge"]
-        Edge["CDN / WAF :443"]
-        CFWorker["Cloudflare Worker<br/>cloudflare-worker"]
-        Edge -- "routes.json match" --> CFWorker
-    end
-
-    subgraph OnPrem["On-Prem k3s Cluster"]
-        HAProxy["HAProxy :443<br/>TLS SNI + Map Routing"]
-        Workerd["workerd :8080<br/>onprem-workerd"]
-        App["Application :8080"]
-
-        HAProxy -- "routes.json map match" --> Workerd
-        Workerd --> App
-        HAProxy -- "other paths / origin-flex" --> App
-    end
-
-    Edge -- "bypass Worker" --> HAProxy
-    CFWorker -- "origin-flex.example.net:443" --> HAProxy
-
-    Repo["Shared Repo<br/>flex-function/ + routes.json"]
-    Repo -. "cf deploy" .-> CFWorker
-    Repo -. "esbuild + k8s ConfigMaps" .-> Workerd
-    Repo -. "HAProxy route maps" .-> HAProxy
-```
+![Hybrid Active-Active Architecture](docs/architecture.svg)
 
 ### Selective Path Routing (Single Source of Truth)
 `flex-function/routes.json` defines the `exact` and `prefix` paths that invoke the Worker:
