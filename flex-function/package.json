@@ -1,0 +1,22 @@
+{
+  "name": "flex-function",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build:workerd": "esbuild src/index.ts --bundle --format=esm --target=es2022 --outfile=dist/worker.js",
+    "build:routes": "node scripts/generate-haproxy-maps.mjs",
+    "build:onprem": "npm run build:workerd && npm run build:routes",
+    "deploy:cf": "cf deploy",
+    "deploy:onprem": "npm run build:onprem && scp dist/worker.js dist/worker-exact.map dist/worker-prefix.map workerd/config.capnp ${ONPREM_HOST:?Set ONPREM_HOST (e.g. user@k3s-node)}:/tmp/ && ssh ${ONPREM_HOST} 'kubectl create configmap workerd-bundle --from-file=worker.js=/tmp/worker.js --from-file=config.capnp=/tmp/config.capnp --dry-run=client -o yaml | kubectl apply --validate=false -f - && kubectl create configmap haproxy-routes --from-file=worker-exact.map=/tmp/worker-exact.map --from-file=worker-prefix.map=/tmp/worker-prefix.map --dry-run=client -o yaml | kubectl apply --validate=false -f - && kubectl rollout restart deployment/workerd deployment/haproxy && kubectl rollout status deployment/workerd --timeout=90s && kubectl rollout status deployment/haproxy --timeout=90s'"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.0.2",
+    "@cloudflare/workers-types": "^4.20250501.0",
+    "cf": "^1.0.0",
+    "esbuild": "^0.28.0",
+    "typescript": "^5.8.0",
+    "vite": "^8.4.2"
+  }
+}

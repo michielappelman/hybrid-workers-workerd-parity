@@ -1,0 +1,15 @@
+# Dependencies & build outputs
+node_modules/
+flex-function/dist/
+flex-function/.cloudflare/
+
+# Secrets & local environment
+.env
+.env.*
+*.pem
+*.key
+*.crt
+
+# OS & local tool config
+.DS_Store
+.mise.toml

@@ -1,0 +1,71 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: workerd
+  namespace: default
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: workerd
+  template:
+    metadata:
+      labels:
+        app: workerd
+    spec:
+      containers:
+        - name: workerd
+          image: debian:trixie-slim
+          command: ["/usr/local/bin/workerd", "serve", "/etc/workerd/config.capnp"]
+          ports:
+            - containerPort: 8080
+              name: http
+          volumeMounts:
+            - name: workerd-bin
+              mountPath: /usr/local/bin/workerd
+              readOnly: true
+            - name: workerd-bundle
+              mountPath: /etc/workerd
+              readOnly: true
+            - name: ssl-certs
+              mountPath: /etc/ssl/certs
+              readOnly: true
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 2
+            periodSeconds: 5
+      volumes:
+        - name: workerd-bin
+          hostPath:
+            path: /usr/local/bin/workerd
+            type: File
+        - name: workerd-bundle
+          configMap:
+            name: workerd-bundle
+        - name: ssl-certs
+          hostPath:
+            path: /etc/ssl/certs
+            type: Directory
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: workerd
+  namespace: default
+spec:
+  type: ClusterIP
+  selector:
+    app: workerd
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080

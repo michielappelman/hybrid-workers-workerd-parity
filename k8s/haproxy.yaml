@@ -1,0 +1,117 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: haproxy-config
+  namespace: default
+data:
+  haproxy.cfg: |
+    global
+      maxconn 1024
+      ssl-default-bind-options ssl-min-ver TLSv1.2
+      log stdout format raw local0 info
+
+    defaults
+      mode http
+      log global
+      option httplog
+      timeout connect 5s
+      timeout client 60s
+      timeout server 60s
+      timeout http-keep-alive 60s
+
+    resolvers k8s
+      parse-resolv-conf
+      resolve_retries 3
+      timeout resolve 1s
+      timeout retry 1s
+      hold valid 10s
+
+    frontend https_in
+      bind *:443 ssl crt /etc/haproxy/certs/ alpn h2,http/1.1
+      http-request set-header X-Forwarded-Proto https
+      http-request set-header X-Forwarded-For %[src]
+      # Replace with your dedicated direct-to-origin hostname and public hostname
+      acl is_origin hdr(host) -i origin-flex.example.net
+      acl is_flex hdr(host) -i flex-function.example.com
+      acl is_worker_exact path,map(/etc/haproxy/routes/worker-exact.map) -m found
+      acl is_worker_prefix path,map_beg(/etc/haproxy/routes/worker-prefix.map) -m found
+      use_backend origin_app_be if is_origin
+      use_backend workerd_be if is_flex is_worker_exact
+      use_backend workerd_be if is_flex is_worker_prefix
+      default_backend origin_app_be
+
+    backend origin_app_be
+      option http-keep-alive
+      server app application.default.svc.cluster.local:8080 resolvers k8s resolve-prefer ipv4 init-addr last,libc,none
+
+    backend workerd_be
+      option http-keep-alive
+      server workerd workerd.default.svc.cluster.local:8080 resolvers k8s resolve-prefer ipv4 init-addr last,libc,none
+
+    listen stats
+      bind 127.0.0.1:8404
+      stats enable
+      stats uri /stats
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: haproxy
+  namespace: default
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: haproxy
+  template:
+    metadata:
+      labels:
+        app: haproxy
+    spec:
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      containers:
+        - name: haproxy
+          image: haproxy:3.0-alpine
+          securityContext:
+            runAsUser: 0
+          args: ["-f", "/etc/haproxy/conf/haproxy.cfg"]
+          ports:
+            - containerPort: 443
+              name: https
+            - containerPort: 8404
+              name: stats
+          volumeMounts:
+            - name: config
+              mountPath: /etc/haproxy/conf
+              readOnly: true
+            - name: routes
+              mountPath: /etc/haproxy/routes
+              readOnly: true
+            - name: certs
+              mountPath: /etc/haproxy/certs
+              readOnly: true
+          resources:
+            requests:
+              cpu: 25m
+              memory: 24Mi
+            limits:
+              cpu: 200m
+              memory: 64Mi
+          readinessProbe:
+            tcpSocket:
+              port: 443
+            initialDelaySeconds: 2
+            periodSeconds: 5
+      volumes:
+        - name: config
+          configMap:
+            name: haproxy-config
+        - name: routes
+          configMap:
+            name: haproxy-routes
+        - name: certs
+          secret:
+            secretName: haproxy-tls

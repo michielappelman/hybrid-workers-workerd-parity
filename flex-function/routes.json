@@ -1,0 +1,10 @@
+{
+  "hostname": "flex-function.example.com",
+  "zone": "example.com",
+  "routes": [
+    { "type": "exact", "path": "/health" },
+    { "type": "exact", "path": "/debug" },
+    { "type": "prefix", "path": "/api/payments/" },
+    { "type": "prefix", "path": "/flex/" }
+  ]
+}
