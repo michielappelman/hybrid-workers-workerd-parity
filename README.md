@@ -5,36 +5,37 @@ Reference implementation demonstrating **feature and routing parity** for a sing
 ## Architecture
 
 ```mermaid
-flowchart LR
+flowchart TB
     Client[Client]
-    DNS[Authoritative DNS<br/>flex-function.example.com<br/>A <CF_EDGE_IP> / A <ONPREM_IP>]
+    DNS["Authoritative DNS<br/>flex-function.example.com<br/>A &lt;CF_EDGE_IP&gt; / A &lt;ONPREM_IP&gt;"]
 
-    Client -- DNS lookup --> DNS
+    Client -- "DNS lookup" --> DNS
+    Client -- "&lt;CF_EDGE_IP&gt;:443" --> Edge
+    Client -- "&lt;ONPREM_IP&gt;:443" --> HAProxy
 
-    subgraph CF[Cloudflare — Partial or Full Zone]
-        Edge[CDN / WAF<br/><CF_EDGE_IP>:443]
-        CFWorker[Cloudflare Worker<br/>X-Execution-Env: cloudflare-worker]
-        Edge -- "Worker routes (routes.json)" --> CFWorker
+    subgraph CF["Cloudflare Edge"]
+        Edge["CDN / WAF :443"]
+        CFWorker["Cloudflare Worker<br/>cloudflare-worker"]
+        Edge -- "routes.json match" --> CFWorker
     end
 
-    subgraph OnPrem[On-Prem Kubernetes / k3s Cluster]
-        HAProxy[HAProxy :443<br/>TLS SNI + Map Path Routing]
-        Workerd[workerd :8080<br/>X-Execution-Env: onprem-workerd]
-        App[Application :8080<br/>Echo / Mock Service]
+    subgraph OnPrem["On-Prem k3s Cluster"]
+        HAProxy["HAProxy :443<br/>TLS SNI + Map Routing"]
+        Workerd["workerd :8080<br/>onprem-workerd"]
+        App["Application :8080"]
 
-        HAProxy -- "flex-function.example.com + worker-{exact,prefix}.map" --> Workerd
+        HAProxy -- "routes.json map match" --> Workerd
         Workerd --> App
-        HAProxy -- "All other paths & origin-flex.example.net<br/>(direct-to-origin, bypasses workerd)" --> App
+        HAProxy -- "other paths / origin-flex" --> App
     end
 
-    Repo[Shared Worker + routes.json<br/>flex-function/]
+    Edge -- "bypass Worker" --> HAProxy
+    CFWorker -- "origin-flex.example.net:443" --> HAProxy
 
-    Client -- "<CF_EDGE_IP>:443" --> Edge
-    Client -- "<ONPREM_IP>:443" --> HAProxy
-    Edge -- "Non-Worker paths (direct pass-through)" --> HAProxy
-    CFWorker -- "Direct HTTPS to origin-flex.example.net:443" --> HAProxy
-    Repo -. "cf deploy (triggers)" .-> CFWorker
-    Repo -. "esbuild + HAProxy maps + k8s ConfigMaps" .-> Workerd
+    Repo["Shared Repo<br/>flex-function/ + routes.json"]
+    Repo -. "cf deploy" .-> CFWorker
+    Repo -. "esbuild + k8s ConfigMaps" .-> Workerd
+    Repo -. "HAProxy route maps" .-> HAProxy
 ```
 
 ### Selective Path Routing (Single Source of Truth)
